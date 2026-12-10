@@ -1,3 +1,5 @@
+import { PASSWORD_PBKDF2_ITERATIONS } from "../constants";
+
 /**
  * Hash a password for storage using Web Crypto API
  */
@@ -23,7 +25,7 @@ export async function hashPassword(password: string): Promise<string> {
     {
       name: 'PBKDF2',
       salt: salt,
-      iterations: 100000,
+      iterations: PASSWORD_PBKDF2_ITERATIONS,
       hash: 'SHA-256'
     },
     key,
@@ -68,7 +70,7 @@ export async function verifyPassword(password: string, hash: string): Promise<bo
       {
         name: 'PBKDF2',
         salt: salt,
-        iterations: 100000,
+        iterations: PASSWORD_PBKDF2_ITERATIONS,
         hash: 'SHA-256'
       },
       key,
@@ -81,13 +83,13 @@ export async function verifyPassword(password: string, hash: string): Promise<bo
       return false;
     }
 
+    // Constant-time comparison
+    let diff = 0;
     for (let i = 0; i < actualHash.length; i++) {
-      if (actualHash[i] !== expectedHash[i]) {
-        return false;
-      }
+      diff |= actualHash[i]! ^ expectedHash[i]!;
     }
 
-    return true;
+    return diff === 0;
   } catch (error) {
     // If there's any error in verification, return false
     return false;
@@ -95,25 +97,23 @@ export async function verifyPassword(password: string, hash: string): Promise<bo
 }
 
 /**
- * Get the stored password hash from KV
+ * Get the stored password hash from storage
  */
-export async function getStoredPasswordHash(passwordHashCb: Function): Promise<string | null> {
+export async function getStoredPasswordHash(passwordHashCb: () => Promise<string | null>): Promise<string | null> {
   return passwordHashCb();
-  // return kv.get(PASSWORD_HASH_KEY);
 }
 
 /**
- * Set the password hash in KV (for initial setup or password change)
+ * Set the password hash in storage (for initial setup or password change)
  */
-export async function setPasswordHash(setPasswordHashCb: Function, hash: string): Promise<void> {
+export async function setPasswordHash(setPasswordHashCb: (hash: string) => Promise<unknown>, hash: string): Promise<void> {
   await setPasswordHashCb(hash);
-  // await kv.put(PASSWORD_HASH_KEY, hash);
 }
 
 /**
  * Check if a password has been set up
  */
-export async function isPasswordConfigured(passwordHashCb: Function): Promise<boolean> {
+export async function isPasswordConfigured(passwordHashCb: () => Promise<string | null>): Promise<boolean> {
   const hash = await getStoredPasswordHash(passwordHashCb);
   return hash !== null;
 }

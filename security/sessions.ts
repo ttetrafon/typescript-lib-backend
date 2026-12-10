@@ -1,4 +1,4 @@
-import { SessionInfo } from "library/lib/types/authentication";
+import { SessionTokenInfo } from "library/lib/types/authentication";
 import { SESSION_DURATION_MS, SESSION_PREFIX } from "../constants";
 
 /**
@@ -30,9 +30,7 @@ export async function signToken(data: string, secret: string): Promise<string> {
  * Verify an HMAC signature
  */
 export async function verifySignature(data: string, signature: string, secret: string): Promise<boolean> {
-  console.log(`---> verifySignature(data=${data}, signature=${signature}, secret=${secret})`);
   const expectedSignature = await signToken(data, secret);
-  console.log("... expectedSignature:", expectedSignature);
   // Constant-time comparison
   if (signature.length !== expectedSignature.length) return false;
   let result = 0;
@@ -45,11 +43,14 @@ export async function verifySignature(data: string, signature: string, secret: s
 /**
  * Create a new session and return the session token
  */
-export async function createSession(setSessionSecretCb: Function, secret: string): Promise<string> {
+export async function createSession(
+  setSessionSecretCb: (key: string, value: string, options: { expirationTtl: number }) => Promise<unknown>,
+  secret: string
+): Promise<string> {
   const sessionId = generateSessionId();
   const expiresAt = Date.now() + SESSION_DURATION_MS;
 
-  // Store session in KV with TTL
+  // Store the session with a TTL
   await setSessionSecretCb(
     `${SESSION_PREFIX}${sessionId}`,
     JSON.stringify({ createdAt: Date.now() }),
@@ -69,49 +70,49 @@ export async function createSession(setSessionSecretCb: Function, secret: string
 }
 
 /**
- * Verify a session token and return session data if valid
+ * Verify a session token (`<sessionId>.<expiresAt>.<signature>`).
+ * Returns null if it is malformed, has a bad signature, is expired, or (when a lookup is given) was revoked.
+ *
+ * @param getSessionDataCb Looks up the stored session by key (`SESSION_PREFIX` + id); a falsy result means revoked or unknown.
+ *                         Pass null for purely stateless verification (no revocation).
  */
-// export async function verifySession(
-//   token: string,
-//   getSessionDataCb: Function | null,
-//   secret: string
-// ): Promise<SessionInfo | null> {
-//   console.log(`---> verifySession(token=${token}, secret=${secret})`);
-//   const parts = token.split('.');
-//   console.log("... parts:", parts);
-//   if (parts.length !== 3) return null;
+export async function verifySession(
+  token: string,
+  getSessionDataCb: ((key: string) => Promise<unknown>) | null,
+  secret: string
+): Promise<SessionTokenInfo | null> {
+  const parts = token.split('.');
+  if (parts.length !== 3) return null;
 
-//   const [sessionId, expiresAtStr, signature] = parts;
-//   if (!sessionId || !expiresAtStr || !signature) return null;
+  const [sessionId, expiresAtStr, signature] = parts;
+  if (!sessionId || !expiresAtStr || !signature) return null;
+  if (!/^\d+$/.test(expiresAtStr)) return null;
 
-//   const data = `${sessionId}.${expiresAtStr}`;
-//   console.log("... data:", data);
+  const isValid = await verifySignature(`${sessionId}.${expiresAtStr}`, signature, secret);
+  if (!isValid) return null;
 
-//   // Verify signature
-//   const isValid = await verifySignature(data, signature, secret);
-//   console.log("... isValid:", isValid);
-//   if (!isValid) return null;
+  const expiresAt = parseInt(expiresAtStr, 10);
+  if (Date.now() > expiresAt) return null;
 
-//   // Check expiration
-//   const expiresAt = parseInt(expiresAtStr, 10);
-//   if (isNaN(expiresAt) || Date.now() > expiresAt) return null;
+  if (getSessionDataCb != null) {
+    const sessionData = await getSessionDataCb(`${SESSION_PREFIX}${sessionId}`);
+    if (!sessionData) return null;
+  }
 
-//   // Check if session is not revoked
-//   if (getSessionDataCb != null) {
-//     const sessionData = await getSessionDataCb(`${SESSION_PREFIX}${sessionId}`);
-//     // const sessionData = await kv.get(`${SESSION_PREFIX}${sessionId}`);
-//     if (!sessionData) return null;
-//   }
-
-//   return { sessionId, expiresAt };
-// }
+  return { sessionId, expiresAt };
+}
 
 /**
- * Invalidate a session (logout)
+ * Invalidate a session (logout). Does nothing if the token is not valid.
  */
-// export async function invalidateSession(token: string, secret: string, getSessionDataCb: Function, deleteSessionCb: Function): Promise<void> {
-//   const session = await verifySession(token, getSessionDataCb, secret);
-//   if (session) {
-//     await deleteSessionCb(`${SESSION_PREFIX}${session.sessionId}`);
-//   }
-// }
+export async function invalidateSession(
+  token: string,
+  secret: string,
+  getSessionDataCb: (key: string) => Promise<unknown>,
+  deleteSessionCb: (key: string) => Promise<unknown>
+): Promise<void> {
+  const session = await verifySession(token, getSessionDataCb, secret);
+  if (session) {
+    await deleteSessionCb(`${SESSION_PREFIX}${session.sessionId}`);
+  }
+}

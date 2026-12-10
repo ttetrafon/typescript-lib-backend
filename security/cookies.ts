@@ -3,7 +3,7 @@ import { ABSOLUTE_TTL_MS, REFRESH_COOKIE_NAME, SESSION_COOKIE_NAME, SESSION_DURA
 import { base64urlToStr } from "./conversions";
 
 /**
- * Create a Set-Cookie header value for the session
+ * Create a Set-Cookie header value for the session (the cookie that carries the JWT)
  */
 export function createSessionCookie(token: string, secure: boolean = true): string {
   const maxAge = Math.floor(SESSION_DURATION_MS / 1000);
@@ -31,11 +31,9 @@ export function clearSessionCookie(): string {
  * Extract session token from cookie header
  */
 export function getSessionFromCookie(cookieHeader: string | null): string | null {
-  console.log(`---> getSessionFromCookie(${cookieHeader})`);
   if (!cookieHeader) return null;
 
   const cookies = cookieHeader.split(';').map((c) => c.trim());
-  console.log("... cookies:", cookies);
   for (const cookie of cookies) {
     const [name, ...valueParts] = cookie.split('=');
     if (name === SESSION_COOKIE_NAME) {

@@ -46,7 +46,7 @@ async function main() {
     {
       name: 'PBKDF2',
       salt: salt,
-      iterations: 100000,
+      iterations: 100000, // keep in sync with PASSWORD_PBKDF2_ITERATIONS in constants.ts
       hash: 'SHA-256'
     },
     key,
