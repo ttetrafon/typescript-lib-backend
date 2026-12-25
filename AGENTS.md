@@ -32,6 +32,7 @@ security/
   sessions.ts         cookie-session path: session id, HMAC sign/verify, createSession / verifySession / invalidateSession (storage via callbacks)
   dpop.ts             DPoP proof verification (RFC 9449, ES256/P-256, via `jose`)
   dpop-nonce.ts       stateless HMAC server nonces for DPoP (RFC 9449 §8)
+  permissions.ts      scoped role-based authorisation (createRoleAuthorisation); roles and assignment loading are passed in
 util/                 (empty; for generic helpers)
 scripts/              Node CLI tooling (set-initial-password.js)
 *.test.ts             unit tests, colocated beside the module
@@ -59,6 +60,7 @@ The host is a Cloudflare Workers + Hono service. It imports individual modules b
 - **Refresh:** `tokens.parseRefreshToken`, `dpop` + `dpop-nonce`, `cookies.clearRefreshCookie`.
 - **Auth middleware:** `jwts.verifyJWT`, `dpop.getDpopToken` + `verifyDpopProof` (with the access token, so `ath` is checked), and `MiddlewareAuthData` stored under `MIDDLEWARE_AUTH_DATA_KEY`.
 - **DPoP nonce middleware:** `dpop-nonce.createDpopNonce`, `DPOP_NONCE_HEADER`.
+- **Authorisation:** `permissions.createRoleAuthorisation` with the host's roles, then `isAllowed` in a middleware or `can` / `canAssignRole` / `outranks` in handlers. The host loads the assignments and returns the 401/403.
 - **Request tracing:** `TRACER`, `TRACER_HEADER`.
 - **Durable Object session store (`lib-cf`):** `sha256`, `randomToken`, and the TTL constants (`ABSOLUTE_TTL_MS`, `IDLE_TTL_MS`, `REFRESH_GRACE_MS`, `JTI_WINDOW_MS`).
 
